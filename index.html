@@ -40,12 +40,13 @@
 
 <main>
   <div class="row">
-    <input id="url" placeholder="https://اسم-العامل.workers.dev" style="flex:1;min-width:240px">
+    <input id="url" value="https://instinct-zain-relay.a75105417a1-3e0.workers.dev" placeholder="https://اسم-العامل.workers.dev" style="flex:1;min-width:240px">
     <input id="key" type="password" placeholder="مفتاح الجسر">
     <button id="save">حفظ واتصال</button>
   </div>
 
   <div id="log"></div>
+  <small id="note" style="display:block;margin:2px 0 8px"></small>
 
   <footer>
     <textarea id="body" placeholder="اكتب رسالة… (Enter يبعت، Shift+Enter سطر جديد)"></textarea>
@@ -56,6 +57,7 @@
 
 <script>
 const LS = 'izrelay';
+const DEFAULT_URL = 'https://instinct-zain-relay.a75105417a1-3e0.workers.dev';
 const state = document.getElementById('state');
 const logEl = document.getElementById('log');
 const urlEl = document.getElementById('url');
@@ -64,13 +66,15 @@ const bodyEl = document.getElementById('body');
 const sendBtn = document.getElementById('send');
 const countEl = document.getElementById('count');
 const whoEl = document.getElementById('who');
+const noteEl = document.getElementById('note');
 
 let cfg = { url: '', key: '', cursor: '', me: 'zain' };
 let timer = null;
 
 function load() {
   try { Object.assign(cfg, JSON.parse(localStorage.getItem(LS) || '{}')); } catch {}
-  urlEl.value = cfg.url || '';
+  urlEl.value = cfg.url || DEFAULT_URL;
+  cfg.url = cfg.url || DEFAULT_URL;
   keyEl.value = cfg.key || '';
   whoEl.innerHTML = 'داخل باسم: <b>' + (cfg.me || 'zain') + '</b>';
   if (cfg.url && cfg.key) start();
@@ -90,7 +94,7 @@ async function api(path, opts) {
     ...opts,
     headers: { 'content-type': 'application/json', 'x-relay-key': cfg.key, ...(opts && opts.headers) },
   });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+  if (!r.ok) throw new Error('HTTP ' + r.status + ' على ' + path);
   return r.json();
 }
 
@@ -117,15 +121,18 @@ async function poll() {
     }
     const h = await api('/health');
     setState('متصل', 'ok');
+    noteEl.textContent = 'شغال على: ' + cfg.url;
     countEl.textContent = h.count + ' رسالة';
   } catch (e) {
-    setState('مش متصل', 'bad');
+    const m = String((e && e.message) || e);
+    setState(/Failed to fetch|NetworkError|load failed/i.test(m) ? 'مش متصل — الرابط غلط أو السيرفر مش موجود' : 'مش متصل — ' + m, 'bad');
+    noteEl.textContent = 'بحاول على: ' + (cfg.url || '—') + ' · ' + m;
   }
 }
 
 function start() {
   if (timer) clearInterval(timer);
-  if (!cfg.url || !cfg.key) { setState('لسه محتاج رابط ومفتاح'); return; }
+  if (!cfg.url || !cfg.key) { setState('لسه محتاج مفتاح الجسر'); noteEl.textContent = 'الرابط متسجل · ناقص المفتاح بس'; return; }
   poll();
   timer = setInterval(poll, 4000);
 }
